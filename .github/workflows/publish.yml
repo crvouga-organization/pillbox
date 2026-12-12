@@ -17,14 +17,14 @@ jobs:
     uses: ./.github/workflows/check.yml
   pillbox:
     needs: validate
-    uses: crvouga/personal/.github/workflows/ci.yml@main
+    uses: crvouga-organization/personal/.github/workflows/publish.yml@main
     secrets:
-      CALLER_GITHUB_TOKEN: ${{ github.token }}
+      DEPLOY_DISPATCH_TOKEN: ${{ secrets.GHCR_PUBLISH_TOKEN }}
     with:
       service_id: pillbox
       dockerfile: ./Dockerfile
       context: .
       image_owner: crvouga
       image_prefix: chrisvouga
-      infra_github_repo: crvouga/personal
+      infra_github_repo: crvouga-organization/personal
       notify_deploy: false
