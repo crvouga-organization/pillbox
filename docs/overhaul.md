@@ -47,27 +47,20 @@ available in the match.
   Surface probes and graph size are bounded for dense creator geometry; this
   navigation aid targets local arenas rather than arbitrarily large worlds.
 
-## Announcer blocker
+## Optional announcer generation
 
-The authorized `ELEVEN_LABS_API_KEY` fields in Vault `secret/personal/dev` and
-`secret/personal/prd` were read selectively from `https://vault.chrisvouga.dev`.
-Both were rejected by ElevenLabs `GET /v2/voices` with HTTP 401,
-`invalid_api_key`. A direct dev-key TTS generation request also returned HTTP 401.
-No successful ElevenLabs generation is claimed, and no key
-was written to the repository, client, logs or image.
-
-The replacement generator is ready:
+The bundled Kenney voice recordings work without credentials. To replace them,
+supply `ELEVEN_LABS_API_KEY` in the generator process environment and run
 
 ```sh
-python3 scripts/generate-announcer.py --config dev --voice-id YOUR_VOICE_ID
+python3 scripts/generate-announcer.py --voice-id YOUR_VOICE_ID
 ```
 
-It uses an injected `ELEVEN_LABS_API_KEY` or reads that single Vault field, creates
-sixteen finite MP3 callouts with `eleven_multilingual_v2`, and publishes a local
-manifest only after generation succeeds. Existing generated clips are reused.
-Until a working key is available, licensed Kenney voice recordings replace the
-previous browser speech synthesis. Assets and license provenance are recorded
-in [assets](../web/assets/README.md).
+If the key is missing, the generator exits before contacting ElevenLabs or
+modifying the voice pack. It generates sixteen MP3 callouts with
+`eleven_multilingual_v2` and replaces the local manifest only after generation
+succeeds. It reuses existing clips when the voice and lines match. Keep keys
+out of the client, image, and generated files. See [asset provenance](../web/assets/README.md).
 
 ## Verification
 
@@ -94,4 +87,4 @@ documented `sc browser` interface. Its background tab intermittently reports
 `visibilityState=hidden`, suspending animation. This is not proof of sustained
 browser FPS, a manual mouse-aim playtest or a two-person WAN playtest. Native
 GPU captures and protocol/controller tests provide independent evidence while
-that browser limitation remains. ElevenLabs generation is the external blocker.
+that browser limitation remains.

@@ -50,10 +50,25 @@ jobs:
           target/debug/pillbox-server > /tmp/pillbox.log 2>&1 &
           pid=$!
           trap 'kill "$pid" || true' EXIT
-          for i in $(seq 1 30); do curl -fsS localhost:8080/health && break || sleep 1; done
+          curl -fsS --retry 30 --retry-connrefused --retry-delay 1 localhost:8080/health
           npm test
-      - run: docker build --platform linux/amd64 -t pillbox .
+      - name: Build the Linux image
+        run: |
+          docker build --platform linux/amd64 -t pillbox \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" .
       - name: Container acceptance
         env:
           DATABASE_URL: postgres://postgres:test-only@172.17.0.1:5432/pillbox?sslmode=disable
         run: ./scripts/docker-smoke.sh
+      - name: Save the tested image
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: docker save --output "$RUNNER_TEMP/pillbox.tar" pillbox:latest
+      - uses: actions/upload-artifact@v6
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        with:
+          name: pillbox-image
+          path: ${{ runner.temp }}/pillbox.tar
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true

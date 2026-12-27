@@ -2,7 +2,7 @@
 
 A browser-first multiplayer arena shooter where players build the arenas and rules. Three vertical station arenas, six visible weapons, Box3D capsule physics, lights and shadows, positional sound, and a browser sandbox. Rust runs the authoritative simulation and Bevy renders the WASM client.
 
-> This repository does not own production infrastructure or hosting. It publishes a deployable container image; `crvouga/personal` owns deployment.
+> Pillbox CI validates the application and publishes the tested container image to GitHub Container Registry. Each installation supplies its own hosting, PostgreSQL and runtime configuration.
 
 ## Run locally
 
@@ -78,7 +78,7 @@ FFA, Team Deathmatch, CTF and KOTH use this same evaluator to award points. The 
 TEST_DATABASE_URL="$DATABASE_URL" ./scripts/schema-check.sh
 ```
 
-Shared database allocations, credentials and production schema application belong to `crvouga/personal`. Its general guide recommends migrations; the explicit Pillbox requirement takes precedence here. Do not run schema commands against shared infrastructure until an isolated Pillbox allocation and declarative application process are approved there.
+For a persistent installation, use an isolated Pillbox database. Review the Atlas diff and apply the desired schema before starting the server. Supply its `DATABASE_URL` at runtime. Image publication never connects to a production database.
 
 ## Verification
 
@@ -118,12 +118,16 @@ Multi-stage Debian slim runtime, non-root UID, one port on `0.0.0.0`, no build s
 
 Unauthenticated `/health` is process liveness and never queries the DB or third parties. HTTPS/WSS termination is external. Request bodies are bounded, SQL is parameterized, output uses text nodes, sessions use random opaque tokens (only hashes stored), owner operations are checked, and same-origin cookies plus Origin checks prevent cross-site requests. This is a bounded MVP, not a comprehensive anti-abuse service.
 
-## Publishing and external ownership
+## Publishing
 
-[Current shared integration contract](https://github.com/crvouga/personal/blob/main/llms.txt) was consulted for this implementation. `.github/workflows/publish.yml` waits for application validation and calls `crvouga/personal/.github/workflows/ci.yml@main` with `service_id: pillbox`. The shared workflow builds/publishes `ghcr.io/crvouga/chrisvouga-pillbox:<commit-sha>` (and `latest`) and sends the prescribed `deploy-service` dispatch. Pillbox does not call Railway, own hosting resources, or apply production schema.
+On pushes to `main`, [Publish image](.github/workflows/publish.yml) runs the same [validation](.github/workflows/check.yml) as pull requests. After container acceptance succeeds, validation saves the tested Linux amd64 image as a one-day artifact for that run. Pull requests stop after the tests.
 
-External prerequisites remain: approved service inventory entry for `pillbox`, an isolated app database allocation and `DATABASE_URL`, agreed declarative schema application, `PUBLIC_ORIGIN`, and infrastructure-managed `DEPLOY_DISPATCH_TOKEN`. No production deployment, external infrastructure mutation, or manual registry push is part of this implementation. See `docs/infrastructure-handoff.md`.
+Only the publish job has `packages: write`. It loads the artifact and uses the automatic GitHub job token to push `ghcr.io/<lowercase-owner>/<lowercase-repository>:<full-commit-sha>`. For this repository the path is `ghcr.io/crvouga-organization/pillbox`. The repository must have permission to publish the package. Check package visibility and pull access before using the image on another host. Pin the registry digest for an immutable deployment.
+
+Publication ends at GHCR. No custom CI credentials, deployment trigger or production database access are required. To run the image, follow the [container contract](#container-contract) and terminate HTTPS/WSS in front of its single port with support for long-lived WebSocket upgrades. No persistent volume is needed.
+
+`npm run check` includes regression tests for project independence, validation order, image handoff and package permissions.
 
 ## MVP limits
 
-No account recovery, moderation, matchmaking, gamepad/mobile controls, native frontend, cross-node lobby directory or arbitrary scripting. Rules are edited as JSON rather than a visual rule graph. Aim lag compensation is bounded rather than latency-proof. Player-player collision is intentionally omitted; curved geometry is faceted and ramps are yaw-only. Assists and per-player ping are not tracked (the local HUD shows acknowledgement latency). Bots currently use rifles and basic surface navigation. Licensed Kenney recordings supply the announcer until a valid ElevenLabs credential can generate the replacement pack. GPU FPS and wide-area latency require hardware/network profiling; the headless benchmark is only a CPU simulation measurement. See [the overhaul record](docs/overhaul.md) and [verification](docs/verification.md) for evidence and remaining gaps.
+No account recovery, moderation, matchmaking, gamepad/mobile controls, native frontend, cross-node lobby directory or arbitrary scripting. Rules are edited as JSON rather than a visual rule graph. Aim lag compensation is bounded rather than latency-proof. Player-player collision is intentionally omitted; curved geometry is faceted and ramps are yaw-only. Assists and per-player ping are not tracked (the local HUD shows acknowledgement latency). Bots currently use rifles and basic surface navigation. Licensed Kenney recordings supply the announcer. [Optional offline regeneration](docs/overhaul.md#optional-announcer-generation) requires an ElevenLabs key only during generation. GPU FPS and wide-area latency require hardware/network profiling; the headless benchmark is only a CPU simulation measurement. See [the overhaul record](docs/overhaul.md) and [verification](docs/verification.md) for evidence and remaining gaps.

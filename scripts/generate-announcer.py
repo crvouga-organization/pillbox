@@ -1,13 +1,12 @@
 #!/usr/bin/env python3
 """Generate a finite offline voice pack. Key stays in memory; nothing secret is saved.
-Run: python3 scripts/generate-announcer.py --config dev [--voice-id ID]
-Uses ELEVEN_LABS_API_KEY if injected, otherwise reads that one Vault field only.
+Run: python3 scripts/generate-announcer.py [--voice-id ID]
+Supply ELEVEN_LABS_API_KEY in the process environment.
 """
 import argparse
 import json
 import os
 from pathlib import Path
-import subprocess
 import urllib.error
 import urllib.request
 
@@ -32,19 +31,12 @@ LINES = {
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--config", choices=["dev", "prd"], default="dev")
     parser.add_argument("--voice-id")
     args = parser.parse_args()
-    key = os.environ.get("ELEVEN_LABS_API_KEY")
+    key = os.environ.get("ELEVEN_LABS_API_KEY", "").strip()
     if not key:
-        result = subprocess.run(
-            ["vault", "kv", "get", "-field=ELEVEN_LABS_API_KEY", "secret/personal/" + args.config],
-            env=os.environ | {"VAULT_ADDR": "https://vault.chrisvouga.dev"},
-            capture_output=True, text=True, check=False,
-        )
-        if result.returncode:
-            raise SystemExit("Cannot read ELEVEN_LABS_API_KEY from Vault personal/" + args.config)
-        key = result.stdout.strip()
+        raise SystemExit("Set ELEVEN_LABS_API_KEY to generate an announcer pack")
+
     def request(path, payload=None):
         req = urllib.request.Request("https://api.elevenlabs.io" + path,
             data=json.dumps(payload).encode() if payload else None,
@@ -54,7 +46,7 @@ def main():
                 return response.read()
         except urllib.error.HTTPError as error:
             # API error bodies can contain request details. Report only status.
-            raise SystemExit(f"ElevenLabs HTTP {error.code}; verify ELEVEN_LABS_API_KEY in Vault personal/{args.config}") from None
+            raise SystemExit(f"ElevenLabs HTTP {error.code}; verify ELEVEN_LABS_API_KEY") from None
     voice = args.voice_id
     if not voice:
         voices = json.loads(request("/v2/voices"))["voices"]

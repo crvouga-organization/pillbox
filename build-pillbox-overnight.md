@@ -146,118 +146,13 @@ Do not make PostgreSQL part of the realtime simulation loop.
 
 ---
 
-# Infrastructure ownership boundary
+# Project responsibilities
 
-This repository does **not own infrastructure**.
+Pillbox owns its game, browser client, server, Dockerfile, automated tests, declarative database schema, validation and image publication. Keep the build and release requirements in this repository.
 
-All infrastructure, hosting, deployment destinations, networking, DNS, secrets, databases and cloud-provider configuration are owned externally by:
+The deployment artifact is a tested container image. It must run anywhere that satisfies the runtime contract. Each installation supplies hosting, networking, TLS, an isolated PostgreSQL database and runtime secrets.
 
-`crvouga/personal`
-
-Integration guide:
-
-`https://github.com/crvouga/personal/blob/main/llms.txt`
-
-Read that guide before implementing deployment integration.
-
-Treat it as the authoritative contract.
-
-If this repository's assumptions conflict with the current `crvouga/personal` infrastructure definition, the infrastructure repository wins.
-
-Do not duplicate infrastructure definitions here.
-
----
-
-# Infrastructure responsibilities of this repository
-
-This repository owns only:
-
-- application source code
-- game source code
-- browser client
-- server runtime
-- Dockerfile
-- automated tests
-- declarative database schema
-- CI needed to validate/build the project
-- image publication integration required by `crvouga/personal`
-
-This repository does **not** own:
-
-- Railway resources
-- Railway service definitions
-- Railway deployment configuration
-- DNS
-- TLS
-- Postgres provisioning
-- cloud networking
-- production secrets
-- Vault/OpenBao infrastructure
-- deployment-region selection
-- deployment topology
-- infrastructure OpenTofu
-- database infrastructure
-
-Do not add OpenTofu/Terraform for those things here.
-
-Do not run `railway up`.
-
-Do not configure Railway manually.
-
-Do not create provider-specific deployment files unless the shared infrastructure contract explicitly requires them.
-
----
-
-# Deployment model
-
-The application repository produces a container image.
-
-That is the deployment artifact.
-
-Conceptually:
-
-```text
-Pillbox repository
-       |
-       | CI
-       v
-Docker image
-       |
-       v
-GHCR
-       |
-       | deployment notification
-       v
-crvouga/personal
-       |
-       v
-personal infrastructure chooses deployment
-```
-
-The application must not care where the container ultimately runs.
-
-It should run anywhere satisfying its runtime contract.
-
----
-
-# Shared infrastructure contract
-
-Follow the current `crvouga/personal/llms.txt` instructions.
-
-The current managed-hosting model expects applications to be Dockerized and published as prebuilt GHCR images. The infrastructure repository then owns deployment, including Railway resources and health checking.
-
-Do not reinvent this workflow.
-
-Use the reusable workflow or integration contract defined there.
-
-The application repository's job ends after:
-
-1. validating the application
-2. building the Docker image
-3. publishing the expected immutable image tag
-4. notifying the infrastructure workflow as defined by the shared contract
-
-The infrastructure repo decides what happens next.
+CI validates the application and publishes the tested image to GHCR. Hosting and production deployment are separate operations.
 
 ---
 
@@ -281,17 +176,16 @@ Requirements:
 - fast startup
 - graceful shutdown
 
-The current personal infrastructure contract expects a single exposed application port, environment-based configuration, a health endpoint, and a prebuilt GHCR image.
+Expose one application port for HTTP and WebSocket traffic.
 
 Verify locally:
 
 ```bash
 docker build -t pillbox .
-docker run --rm -p 8080:8080 -e PORT=8080 pillbox
+# Use a disposable PostgreSQL database reachable from Docker with the schema applied.
+docker run --rm -p 8080:8080 -e PORT=8080 -e DATABASE_URL pillbox
 curl -fsS http://localhost:8080/health
 ```
-
-Adjust the health path only if the shared infrastructure contract requires another path.
 
 ---
 
@@ -339,8 +233,6 @@ Pillbox container
 PostgreSQL
 ```
 
-The deployment environment itself is external and not owned here.
-
 PostgreSQL stores durable state only.
 
 Live match state belongs in memory.
@@ -349,7 +241,7 @@ A server restart may terminate currently running matches.
 
 That is acceptable for the MVP.
 
-The architecture should make it straightforward for the personal infrastructure layer to run more than one node later without rewriting core simulation logic.
+The architecture should make it straightforward to run more than one node later without rewriting core simulation logic.
 
 ---
 
@@ -381,17 +273,7 @@ db/
 Dockerfile
 ```
 
-Do not create:
-
-```text
-infra/
-migrations/
-terraform/
-opentofu/
-railway/
-```
-
-unless something in those locations is explicitly required by the external integration contract.
+Do not create a migrations directory.
 
 Do not force the exact application package layout if the repository already has a good established convention.
 
@@ -481,29 +363,13 @@ atlas schema apply
 
 where applicable.
 
-The exact production schema application mechanism may be owned by `crvouga/personal`.
-
-Do not assume this application repository owns production schema application unless the external infrastructure contract explicitly says so.
-
-This repository must define the desired schema and validate it.
+This repository must define the desired schema and validate it against disposable PostgreSQL.
 
 ---
 
 # Database ownership boundary
 
-The application owns the desired logical schema.
-
-The personal infrastructure owns:
-
-- database provisioning
-- connection credentials
-- production secret delivery
-- deployment environment
-- production schema application workflow if defined there
-
-Keep these concerns separate.
-
-Runtime database connectivity must be configurable by environment variables.
+Each installation must provision an isolated Pillbox database, apply the reviewed desired schema with Atlas and supply `DATABASE_URL` at runtime. Keep these steps separate from image publication. The server must not apply DDL on startup.
 
 Do not hardcode database hostnames or credentials.
 
@@ -1180,28 +1046,13 @@ At minimum run:
 - container smoke test
 - health endpoint smoke test
 
-Then use the publishing mechanism required by `crvouga/personal`.
-
 ---
 
 # Image publishing
 
-The application repository should publish the prebuilt Docker image exactly according to the personal infrastructure contract.
+On pushes to `main`, run the same validation as for pull requests. Only after every check passes, publish the smoke-tested image under the repository’s GHCR namespace with the full commit SHA as its tag.
 
-Do not invent a separate deployment mechanism.
-
-The current infrastructure guide defines a reusable workflow where the application repo builds and pushes the expected GHCR image and dispatches deployment responsibility to `crvouga/personal`.
-
-Follow that contract.
-
-Do not:
-
-- deploy Railway directly
-- configure Railway directly
-- use Railway source builds
-- use Nixpacks
-- push images manually as the normal deployment flow
-- duplicate the infrastructure workflow
+Use the automatic GitHub job token. Grant package write permission only to the publish job. Pull requests must never publish. CI must not trigger deployment or require production secrets.
 
 ---
 
@@ -1216,8 +1067,6 @@ PORT
 DATABASE_URL
 RUST_LOG
 ```
-
-Use the exact names expected by the personal infrastructure contract when specified there.
 
 Never commit production secrets.
 
@@ -1292,14 +1141,12 @@ Update the README with:
 - testing
 - declarative Atlas schema workflow
 - Docker image contract
-- integration boundary with `crvouga/personal`
+- repository-owned GHCR publication and runtime prerequisites
 - sandbox content model
 - game-mode rules system
 - multiplayer architecture
 
-Clearly state:
-
-> This repository does not own production infrastructure or hosting. It publishes a deployable container image; `crvouga/personal` owns deployment.
+Clearly state where to find the tested image and how to supply the runtime configuration for an independent installation.
 
 Also document known limitations honestly.
 
@@ -1329,8 +1176,8 @@ Then expand outward.
 Recommended order:
 
 1. Inspect the repository.
-2. Read `crvouga/personal/llms.txt`.
-3. Understand the existing infrastructure integration contract.
+2. Read `AGENTS.md` and `README.md`.
+3. Understand the container and database contracts.
 4. Identify reusable existing application architecture.
 5. Establish shared simulation.
 6. Implement player movement.
@@ -1359,7 +1206,7 @@ Recommended order:
 29. Create production Dockerfile.
 30. Add container smoke test.
 31. Add CI.
-32. Integrate image publication with the personal infrastructure contract.
+32. Publish the validated image to GHCR from this repository’s workflow.
 33. Run the complete acceptance flow.
 34. Audit.
 35. Fix defects.
@@ -1413,25 +1260,9 @@ Do not use Atlas migrate commands.
 
 The desired declarative schema is authoritative.
 
-## No infrastructure ownership
-
-Do not define hosting infrastructure here.
-
-Do not add Railway resources.
-
-Do not add Terraform/OpenTofu infrastructure for the application.
-
-Do not manipulate shared infrastructure.
-
-Do not attempt to own DNS, TLS, Vault, Postgres infrastructure or Railway.
-
 ## No direct production deployment
 
-This repository publishes an image.
-
-`crvouga/personal` owns deployment.
-
-Respect that boundary.
+The image publishing workflow ends at GHCR. Do not provision hosting, change live databases or deploy the application during validation or publication.
 
 ---
 
@@ -1479,19 +1310,7 @@ reusable primitive
 
 prefer the primitive.
 
-When choosing between:
-
-```text
-application-owned infra
-```
-
-and:
-
-```text
-external personal infra contract
-```
-
-use the external infrastructure contract.
+Keep build and release automation self-contained in this repository.
 
 When choosing between:
 
@@ -1566,13 +1385,13 @@ Verify:
 - `$PORT` behavior
 - health endpoint
 - no secrets in image/repo
-- image-publishing workflow compatibility
-- no application-owned infrastructure configuration
+- image publication gated by validation and scoped to this repository
+- no production deployment during publication
 - no accidental renderer coupling in core simulation
 
 Search the repository specifically for migration artifacts and remove them.
 
-Search for infrastructure ownership that belongs in `crvouga/personal` and remove it.
+Check that validation and publication work without another project’s workflows, guides or credentials.
 
 Repeat the audit after fixes.
 
@@ -1608,11 +1427,9 @@ Explicitly confirm that no migration system exists.
 
 How to build and run the production image locally.
 
-## Infrastructure integration
+## Image publication
 
-Describe how the image publication hooks into `crvouga/personal`.
-
-Do not claim this repository deploys infrastructure.
+Describe the validation and publishing jobs, the image path and tag, and any prerequisites for running the image. Distinguish local verification, registry publication and production deployment.
 
 ## Tests
 
@@ -1640,6 +1457,6 @@ Two people should be able to open Pillbox, join the same user-created server, pl
 
 The application repository should produce a tested immutable Docker image.
 
-The personal infrastructure repository should remain the sole owner of where and how that image is hosted.
+Hosting the image is a separate decision for each installation.
 
 Keep working toward that outcome until the run ends.
