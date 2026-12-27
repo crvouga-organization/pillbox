@@ -77,10 +77,8 @@ is described in [overhaul](overhaul.md); deployment is excluded.
   and FPS are not claimed.
 - Updated release CPU probe: 16 players / 3,600 ticks on the larger Box3D arena
   took 0.72 s, 0.201 ms/tick, 83.0× realtime. This is not a GPU or fleet benchmark.
-- ElevenLabs rejected both selectively read Vault keys with HTTP 401
-  `invalid_api_key`; a direct TTS generation request with the dev key also
-  returned HTTP 401. No generated ElevenLabs audio is claimed. Licensed CC0
-  recordings provide the fallback, and the offline generator is ready.
+- ElevenLabs returned HTTP 401 for voice lookup and generation. No generated
+  ElevenLabs audio is claimed. The game uses the licensed CC0 recordings.
 
 Evidence for this run is in `/Users/chrisvouga/.cache/pillbox-overhaul-641a/`.
 
@@ -133,7 +131,7 @@ Local unattended implementation, 2026-10-05. Evidence is kept outside tracked fi
 ## Evidence gaps
 
 - The in-app browser often reports `document.visibilityState === "hidden"`; its animation frames and screenshots can be suspended/stale. Mouse pointer lock also requires actual foreground focus. Do not treat DOM interaction or headless simulation as proof of sustained visible-frame performance or a manual two-person playtest.
-- No production infrastructure, credentials, GHCR publication, remote CI run or production deployment was exercised. Read-only GitHub inspection confirms the remote repository is empty and its repository-secret listing is empty. The current external fleet has no Pillbox allocation; read-only inspection of the authoritative OpenTofu service inventory also confirms no `pillbox` entry. The caller inputs/secrets were also compared directly with the current reusable workflow and match its schema.
+- No production infrastructure, credentials, GHCR publication, remote CI run or production deployment was exercised.
 
 ## Definition-of-done audit
 
